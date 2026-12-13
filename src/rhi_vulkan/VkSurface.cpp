@@ -7,8 +7,17 @@
 #include "VkDevice.hpp"
 
 #if defined( _WIN32 )
-#  include <vulkan/vulkan_win32.h>
+// <windows.h> must precede vulkan_win32.h (HWND, HANDLE, ...). It is included
+// last so its macros cannot rename anything declared by the backend headers.
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
 #  include <windows.h>
+
+#  include <vulkan/vulkan_win32.h>
 #elif defined( __APPLE__ )
 #  include <vulkan/vulkan_metal.h>
 #else

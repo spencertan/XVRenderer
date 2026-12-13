@@ -97,11 +97,23 @@ int DeviceTypeRank( VkPhysicalDeviceType type ) noexcept
 
 std::optional<u32> GpuIndexOverride()
 {
+  std::string text;
+#if defined( _MSC_VER )
+  char *buffer = nullptr;
+  std::size_t length = 0;
+  if ( _dupenv_s( &buffer, &length, "XV_GPU_INDEX" ) != 0 || buffer == nullptr )
+    return std::nullopt;
+  text = buffer;
+  std::free( buffer );
+#else
   const char *value = std::getenv( "XV_GPU_INDEX" ); // NOLINT(concurrency-mt-unsafe): read once at startup
-  if ( value == nullptr || *value == '\0' )
+  if ( value == nullptr )
+    return std::nullopt;
+  text = value;
+#endif
+  if ( text.empty() )
     return std::nullopt;
   u32 index = 0;
-  const std::string_view text( value );
   const auto [ptr, ec] = std::from_chars( text.data(), text.data() + text.size(), index );
   if ( ec != std::errc{} || ptr != text.data() + text.size() )
     return std::nullopt;
