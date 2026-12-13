@@ -92,3 +92,34 @@ TEST_CASE( "Resource states are restricted by usage", "[validation]" )
   CHECK_FALSE( D::IsStateAllowed( ResourceState::Present, BufferUsage::CopySrc ) );
   CHECK( D::ToString( ResourceState::CopyDst | ResourceState::ShaderResource ) == "ShaderResource|CopyDst" );
 }
+
+TEST_CASE( "Write states are exclusive, read states combine", "[validation][state]" )
+{
+  CHECK( D::IsValidStateCombination( ResourceState::Undefined ) );
+  CHECK( D::IsValidStateCombination( ResourceState::RenderTarget ) );
+  CHECK(
+      D::IsValidStateCombination( ResourceState::ShaderResource | ResourceState::CopySrc | ResourceState::DepthRead ) );
+  CHECK_FALSE( D::IsValidStateCombination( ResourceState::RenderTarget | ResourceState::ShaderResource ) );
+  CHECK_FALSE( D::IsValidStateCombination( ResourceState::CopyDst | ResourceState::CopySrc ) );
+  CHECK_FALSE( D::IsValidStateCombination( ResourceState::Present | ResourceState::CopySrc ) );
+  CHECK_FALSE( D::IsValidStateCombination( ResourceState::Common | ResourceState::VertexBuffer ) );
+}
+
+TEST_CASE( "Buffer/texture copy regions are measured in texel blocks", "[validation][copy]" )
+{
+  const BufferTextureCopyRegion rgba{ .extent = { 3, 2, 1 } };
+  CHECK( D::BufferTextureCopySpan( Format::RGBA8Unorm, rgba ) == 3 * 2 * 4 );
+  const BufferTextureCopyRegion padded{ .bufferRowLength = 8, .extent = { 3, 2, 1 } };
+  CHECK( D::BufferTextureCopySpan( Format::RGBA8Unorm, padded ) == 8 * 2 * 4 );
+  const BufferTextureCopyRegion bc{ .layerCount = 1, .extent = { 5, 5, 1 } };
+  CHECK( D::BufferTextureCopySpan( Format::BC1RgbaUnorm, bc ) == 2 * 2 * 8 ); // 2x2 blocks of 8 bytes
+
+  const BufferDesc buffer{ .size = 64 };
+  const TextureDesc texture{ .format = Format::RGBA8Unorm, .extent = { 4, 4, 1 }, .mipLevels = 2 };
+  CHECK( D::ValidateBufferTextureCopy( buffer, texture, { .extent = { 4, 4, 1 } } ).has_value() );
+  CHECK( D::ValidateBufferTextureCopy( buffer, texture, { .mipLevel = 1, .extent = { 2, 2, 1 } } ).has_value() );
+  CHECK_FALSE( D::ValidateBufferTextureCopy( buffer, texture, { .mipLevel = 1, .extent = { 4, 4, 1 } } ) );
+  CHECK_FALSE( D::ValidateBufferTextureCopy( buffer, texture, { .bufferOffset = 4, .extent = { 4, 4, 1 } } ) );
+  CHECK_FALSE( D::ValidateBufferTextureCopy( buffer, texture, { .bufferOffset = 2, .extent = { 1, 1, 1 } } ) );
+  CHECK_FALSE( D::ValidateBufferTextureCopy( buffer, texture, { .mipLevel = 2, .extent = { 1, 1, 1 } } ) );
+}

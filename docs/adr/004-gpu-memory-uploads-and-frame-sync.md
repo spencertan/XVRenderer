@@ -91,6 +91,19 @@ Chosen: **A1 + S1 + U1**.
 * The Vulkan render test "resize storm" (100 swapchain recreations), plus validation with sync validation: zero messages.
 * The shutdown leak gate: zero live VMA allocations and zero live handles in every pool.
 
+### Implementation notes (M2, 2026-12-13)
+
+The decision stands. M2 implements it with these refinements, which are recorded here so later backends can match them:
+
+* **Memory classes.** `Upload`, `Readback` and `Dynamic` *require* `HOST_VISIBLE | HOST_COHERENT` and are persistently mapped. The RHI has no `Flush`/`Invalidate`, so coherence is part of the contract. `Readback` prefers `HOST_CACHED`. `Dynamic` uses `AUTO_PREFER_DEVICE` (ReBAR/UMA when present) instead of `ALLOW_TRANSFER_INSTEAD`, because a transfer fallback would need the upload ring (M5). VMA gets `vkGetInstanceProcAddr`/`vkGetDeviceProcAddr` from volk and loads the rest itself (`VMA_DYNAMIC_VULKAN_FUNCTIONS`).
+* **Attachments** (render targets, depth) always get `DEDICATED_MEMORY`, not only those ≥ 16 MB. This follows VMA's guidance and keeps resize churn out of the shared blocks.
+* **Host visibility of GPU writes.** When a command list copies into a host-visible buffer, `End()` appends a `TRANSFER_WRITE → HOST_READ` barrier, so `MapBuffer` reads are valid once the ticket completes. Callers never write host barriers.
+* **One queue in M2.** Every `QueueType` maps to the graphics queue. A dedicated transfer queue, ownership transfers and `UploadContext` arrive with the upload ring (M5). Initial data for `GpuOnly` buffers goes through a staging buffer and a copy on the graphics queue, followed by a global barrier. The staging buffer is retired through the deletion queue.
+* **Acquire wait stage.** The frame's first `Submit` waits on `imageAvailable` at `COLOR_ATTACHMENT_OUTPUT | ALL_TRANSFER`, so a frame may also clear or copy into the backbuffer. The `Undefined`/`Present` → X barrier uses `ALL_COMMANDS` with no access as its source scope, which chains with that wait.
+* **`renderFinished` is signalled by `EndFrame`** through an extra empty submit (it also bumps the timeline), not by the last user `Submit`. The application never has to declare which submit is last. If an acquire is never consumed by a submit, `EndFrame` waits on it with an empty submit, so the semaphore is never left signalled.
+* **Swapchain recreation** idles the device (`vkDeviceWaitIdle`), builds with `oldSwapchain`, then destroys the old swapchain and its `renderFinished` semaphores at once. Because the device is idle they need no deletion queue. The cost is one stall per resize, which is acceptable. Tested with 200 recreations under sync validation. `VK_EXT_swapchain_maintenance1` present fences are still the planned upgrade.
+* **Headless swapchain.** `SwapchainDesc::window = nullopt` uses `VK_EXT_headless_surface` when the instance offers it (Mesa does). The swapchain then runs on CI without a display. When the surface offers no sRGB format (Mesa's headless WSI exposes only UNORM), the backend falls back to an RHI-describable UNORM format and reports it at `Info`.
+
 ## Pros and Cons of the Options
 
 ### A2 custom sub-allocator / A3 one allocation per resource

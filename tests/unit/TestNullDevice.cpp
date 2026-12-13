@@ -7,7 +7,7 @@ using namespace XV;
 using namespace XV::RHI;
 using XV::Test::NullFixture;
 
-TEST_CASE( "Factory creates a Null device; Vulkan is not yet compiled", "[device]" )
+TEST_CASE( "Factory creates a Null device and reports compiled backends", "[device]" )
 {
   auto null = CreateDevice( { .backend = Backend::Null } );
   REQUIRE( null.has_value() );
@@ -15,9 +15,14 @@ TEST_CASE( "Factory creates a Null device; Vulkan is not yet compiled", "[device
   CHECK( ( *null )->GetCapabilities().limits.maxBindGroups == Limits::MaxBindGroups );
   CHECK( IsBackendCompiled( Backend::Null ) );
 
+#if XV_TEST_HAS_VULKAN
+  CHECK( IsBackendCompiled( Backend::Vulkan ) );
+#else
+  CHECK_FALSE( IsBackendCompiled( Backend::Vulkan ) );
   auto vulkan = CreateDevice( { .backend = Backend::Vulkan } );
   REQUIRE_FALSE( vulkan.has_value() );
   CHECK( vulkan.error() == Error::BackendUnavailable );
+#endif
 
   CHECK( CreateDevice( { .backend = Backend::Null, .framesInFlight = 0 } ).error() == Error::InvalidArgument );
   CHECK( CreateDevice( { .backend = Backend::Null, .framesInFlight = 4 } ).error() == Error::InvalidArgument );

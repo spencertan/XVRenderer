@@ -23,12 +23,8 @@ option(XV_BUILD_TESTS          "Build unit tests"                            ${X
 option(XV_BUILD_SANDBOX        "Build the sandbox application"               ${XV_IS_TOP_LEVEL})
 option(XV_BUILD_PLATFORM       "Build the GLFW platform layer (xv_platform)" ON)
 option(XV_WARNINGS_AS_ERRORS   "Treat compiler warnings as errors"           OFF)
-option(XV_RHI_ENABLE_VULKAN    "Build the Vulkan RHI backend (lands in M2)"  OFF)
+option(XV_RHI_ENABLE_VULKAN    "Build the Vulkan 1.3 RHI backend"            ON)
 set(XV_SANITIZE "" CACHE STRING "Sanitizers: address;undefined | thread (GCC/Clang), address (MSVC)")
-
-if(XV_RHI_ENABLE_VULKAN)
-  message(FATAL_ERROR "XV_RHI_ENABLE_VULKAN: the Vulkan backend lands in milestone M2 (see docs/VULKAN_RHI_PLAYBOOK.md).")
-endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

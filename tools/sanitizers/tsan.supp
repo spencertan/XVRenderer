@@ -1,0 +1,11 @@
+# ThreadSanitizer suppressions for third-party / system code only.
+# Never suppress first-party symbols (XV::*): fix the race instead.
+#
+# The Vulkan loader, Mesa's lavapipe (llvmpipe worker threads) and the Khronos
+# validation layer (its own worker thread) are not TSan-instrumented, so their
+# internal locking is invisible to TSan and reports inside them are false
+# positives. A report matches if any frame in either stack is in these modules.
+race:libvulkan.so
+race:libvulkan_lvp.so
+race:libLLVM
+race:libVkLayer_khronos_validation.so

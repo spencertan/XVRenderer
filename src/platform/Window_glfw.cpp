@@ -29,6 +29,11 @@
 #  undef Status
 #endif
 
+#if defined( __APPLE__ )
+#  include <objc/message.h>
+#  include <objc/runtime.h>
+#endif
+
 #include <algorithm>
 #include <utility>
 
@@ -155,6 +160,36 @@ u32 ToU32( int value ) noexcept
   return static_cast<u32>( std::max( value, 0 ) );
 }
 
+#if defined( __APPLE__ )
+// Makes the window's content view layer-hosting with a CAMetalLayer, the
+// presentation target for Vulkan (VK_EXT_metal_surface) and Metal. Plain
+// Objective-C runtime calls keep this a C++ translation unit.
+void *CreateMetalLayer( void *nsWindow )
+{
+  using MsgId = id ( * )( id, SEL );
+  using MsgSetId = void ( * )( id, SEL, id );
+  using MsgSetBool = void ( * )( id, SEL, BOOL );
+  using MsgGetDouble = double ( * )( id, SEL ); // CGFloat is double on 64-bit targets
+  using MsgSetDouble = void ( * )( id, SEL, double );
+
+  Class layerClass = objc_getClass( "CAMetalLayer" ); // QuartzCore
+  if ( nsWindow == nullptr || layerClass == nullptr )
+    return nullptr;
+  id window = static_cast<id>( nsWindow );
+  id view = reinterpret_cast<MsgId>( &objc_msgSend )( window, sel_registerName( "contentView" ) );
+  id layer =
+      reinterpret_cast<MsgId>( &objc_msgSend )( reinterpret_cast<id>( layerClass ), sel_registerName( "layer" ) );
+  if ( view == nullptr || layer == nullptr )
+    return nullptr;
+  reinterpret_cast<MsgSetId>( &objc_msgSend )( view, sel_registerName( "setLayer:" ), layer );
+  reinterpret_cast<MsgSetBool>( &objc_msgSend )( view, sel_registerName( "setWantsLayer:" ), YES );
+  const double scale =
+      reinterpret_cast<MsgGetDouble>( &objc_msgSend )( window, sel_registerName( "backingScaleFactor" ) );
+  reinterpret_cast<MsgSetDouble>( &objc_msgSend )( layer, sel_registerName( "setContentsScale:" ), scale );
+  return static_cast<void *>( layer );
+}
+#endif
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -166,6 +201,7 @@ struct Window::Impl
   GLFWwindow *window = nullptr;
   WindowMode mode = WindowMode::Windowed;
   std::vector<Event> events;
+  void *metalLayer = nullptr; // macOS: created on first GetNativeHandle(), owned by the content view
 
   ~Impl()
   {
@@ -313,6 +349,12 @@ void Window::SetTitle( std::string_view title )
   glfwSetWindowTitle( m_impl->window, terminated.c_str() );
 }
 
+void Window::SetSize( WindowExtent size )
+{
+  glfwSetWindowSize( m_impl->window, static_cast<int>( std::max( size.width, 1u ) ),
+                     static_cast<int>( std::max( size.height, 1u ) ) );
+}
+
 void Window::Show()
 {
   glfwShowWindow( m_impl->window );
@@ -372,7 +414,10 @@ std::optional<NativeWindowHandle> Window::GetNativeHandle() const
 #if defined( _WIN32 )
   return Win32WindowHandle{ glfwGetWin32Window( m_impl->window ), GetModuleHandleW( nullptr ) };
 #elif defined( __APPLE__ )
-  return CocoaWindowHandle{ static_cast<void *>( glfwGetCocoaWindow( m_impl->window ) ) };
+  void *nsWindow = static_cast<void *>( glfwGetCocoaWindow( m_impl->window ) );
+  if ( m_impl->metalLayer == nullptr )
+    m_impl->metalLayer = CreateMetalLayer( nsWindow );
+  return CocoaWindowHandle{ nsWindow, m_impl->metalLayer };
 #elif defined( __linux__ ) || defined( __FreeBSD__ )
   switch ( glfwGetPlatform() )
   {

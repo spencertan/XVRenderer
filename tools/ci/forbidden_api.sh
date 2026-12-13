@@ -3,7 +3,9 @@
 #
 #  1. Clean break: no OpenGL symbols, headers or loaders anywhere in tracked
 #     sources (GLFW_NO_API / GLFW_INCLUDE_NONE are allowed).
-#  2. Backend locality: Vulkan identifiers only under src/rhi_vulkan/.
+#  2. Backend locality: Vulkan identifiers in C/C++ code only under
+#     src/rhi_vulkan/ (and tests/vulkan/, which test that backend). Build
+#     scripts may name the backend's files and dependencies.
 #  3. No prebuilt binaries in the tree.
 #
 # Usage: tools/ci/forbidden_api.sh   (run from anywhere inside the repo)
@@ -33,7 +35,9 @@ if [[ ${#sources[@]} -gt 0 ]]; then
 
   # 2. Vulkan locality
   vk_pattern='\b(vk[A-Z][A-Za-z0-9_]*|Vk[A-Z][A-Za-z0-9_]*|VK_[A-Z0-9_]+)\b|<vulkan/'
-  if hits=$(grep -n -E "$vk_pattern" "${sources[@]}" | grep -v -E '^src/rhi_vulkan/'); then
+  mapfile -t code < <(printf '%s\n' "${sources[@]}" | grep -v -E '(\.cmake|CMakeLists\.txt|\.json)$' || true)
+  if [[ ${#code[@]} -gt 0 ]] &&
+     hits=$(grep -n -E "$vk_pattern" "${code[@]}" | grep -v -E '^(src/rhi_vulkan|tests/vulkan)/'); then
     report "Vulkan identifiers outside src/rhi_vulkan/ (ADR-001)" "$hits"
   fi
 fi

@@ -357,3 +357,62 @@ TEST_CASE( "Compute dispatch rules", "[cmd][compute]" )
   CHECK( f.HasError( "no compute pipeline bound" ) );
   CHECK( f.HasError( "group counts must be > 0" ) );
 }
+
+TEST_CASE( "Write states cannot be combined in a barrier", "[cmd][barrier]" )
+{
+  NullFixture f;
+  const TextureHandle rt = f.MakeRenderTarget();
+  CommandList &cmd = f.Dev().BeginCommandList();
+  cmd.Barrier(
+      TextureBarrier{ rt, ResourceState::Undefined, ResourceState::RenderTarget | ResourceState::ShaderResource } );
+  CHECK( f.Dev().Submit( cmd ).error() == Error::InvalidUsage );
+  CHECK( f.HasError( "cannot be combined" ) );
+
+  // Read-only states combine freely.
+  f.errors.clear();
+  CommandList &ok = f.Dev().BeginCommandList();
+  ok.Barrier( TextureBarrier{ rt, ResourceState::Undefined, ResourceState::ShaderResource } );
+  CHECK( f.Dev().Submit( ok ).has_value() );
+}
+
+TEST_CASE( "Texture readback copies are validated", "[cmd][copy]" )
+{
+  NullFixture f;
+  auto texture = f.Dev().CreateTexture( { .format = RHI::Format::RGBA8Unorm,
+                                          .extent = { 16, 8, 1 },
+                                          .usage = TextureUsage::CopySrc | TextureUsage::RenderTarget,
+                                          .debugName = "src" } );
+  REQUIRE( texture.has_value() );
+  auto readback = f.Dev().CreateBuffer(
+      { .size = 16 * 8 * 4, .usage = BufferUsage::CopyDst, .memory = MemoryUsage::Readback, .debugName = "rb" } );
+  REQUIRE( readback.has_value() );
+  const BufferTextureCopyRegion whole{ .extent = { 16, 8, 1 } };
+
+  CommandList &good = f.Dev().BeginCommandList();
+  good.Barrier( TextureBarrier{ *texture, ResourceState::Undefined, ResourceState::CopySrc } );
+  good.CopyTextureToBuffer( *texture, *readback, std::span{ &whole, 1 } );
+  REQUIRE( f.Dev().Submit( good ).has_value() );
+  const auto log = f.Null().TakeSubmittedCommands();
+  CHECK( XV::Test::CountCommands<RHI::Null::Cmd::CopyTextureToBuffer>( log ) == 1 );
+
+  CommandList &wrongState = f.Dev().BeginCommandList();
+  wrongState.Barrier( TextureBarrier{ *texture, ResourceState::CopySrc, ResourceState::RenderTarget } );
+  wrongState.CopyTextureToBuffer( *texture, *readback, std::span{ &whole, 1 } );
+  CHECK( f.Dev().Submit( wrongState ).error() == Error::InvalidUsage );
+  CHECK( f.HasError( "must be in CopySrc state" ) );
+
+  CommandList &tooBig = f.Dev().BeginCommandList();
+  const BufferTextureCopyRegion offset{ .bufferOffset = 4, .extent = { 16, 8, 1 } };
+  tooBig.CopyTextureToBuffer( *texture, *readback, std::span{ &offset, 1 } );
+  CHECK( f.Dev().Submit( tooBig ).error() == Error::InvalidUsage );
+  CHECK( f.HasError( "but the buffer holds" ) );
+
+  CommandList &mip = f.Dev().BeginCommandList();
+  const BufferTextureCopyRegion badMip{ .mipLevel = 1, .extent = { 8, 4, 1 } };
+  mip.CopyTextureToBuffer( *texture, *readback, std::span{ &badMip, 1 } );
+  CHECK( f.Dev().Submit( mip ).error() == Error::InvalidUsage );
+  CHECK( f.HasError( "mip/layer out of range" ) );
+
+  f.Dev().Destroy( *texture );
+  f.Dev().Destroy( *readback );
+}

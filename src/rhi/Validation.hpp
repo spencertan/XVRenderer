@@ -1,6 +1,7 @@
 #pragma once
 
 #include <xv/rhi/Capabilities.hpp>
+#include <xv/rhi/CommandList.hpp>
 #include <xv/rhi/Desc.hpp>
 
 #include <expected>
@@ -15,6 +16,14 @@ namespace XV::RHI::Detail
 using ValidationResult = std::expected<void, std::string>;
 
 [[nodiscard]] u32 MaxMipLevels( Extent3D extent ) noexcept;
+
+// Bytes of buffer memory a buffer<->texture copy region spans, starting at
+// region.bufferOffset (block-compressed formats are measured in blocks).
+[[nodiscard]] u64 BufferTextureCopySpan( Format format, const BufferTextureCopyRegion &region ) noexcept;
+
+// Checks a buffer<->texture copy region against both resources.
+[[nodiscard]] ValidationResult ValidateBufferTextureCopy( const BufferDesc &buffer, const TextureDesc &texture,
+                                                          const BufferTextureCopyRegion &region );
 
 [[nodiscard]] ValidationResult ValidateBufferDesc( const BufferDesc &desc, u64 initialDataSize );
 [[nodiscard]] ValidationResult ValidateTextureDesc( const TextureDesc &desc, const DeviceLimits &limits );
@@ -35,6 +44,11 @@ using ValidationResult = std::expected<void, std::string>;
 // Which resource states a resource may be transitioned into, given its usage.
 [[nodiscard]] bool IsStateAllowed( ResourceState state, BufferUsage usage ) noexcept;
 [[nodiscard]] bool IsStateAllowed( ResourceState state, TextureUsage usage ) noexcept;
+
+// Write states (Common, UnorderedAccess, RenderTarget, DepthWrite, CopyDst,
+// ResolveDst, Present) are exclusive; read states may be combined.
+// Undefined is valid here (callers decide where it may appear).
+[[nodiscard]] bool IsValidStateCombination( ResourceState state ) noexcept;
 
 [[nodiscard]] std::string ToString( ResourceState state );
 

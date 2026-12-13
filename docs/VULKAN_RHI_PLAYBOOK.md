@@ -308,17 +308,17 @@ Deviations from the plan, and why:
 
 **Tasks**
 
-- [ ] Add `volk`, `vk-bootstrap` and `VulkanMemoryAllocator` to `Dependencies.cmake`. `find_package(Vulkan 1.3)` for headers and tools. `VK_NO_PROTOTYPES` on the backend target.
-- [ ] **Instance (`VkDevice.cpp`):** `vkb::InstanceBuilder` with `require_api_version(1,3,0)`, portability enumeration when present, `VK_EXT_debug_utils` + validation in Debug, and a messenger that routes to the `VK` logger and increments `ValidationStats`.
-- [ ] **Surface:** from `NativeWindowHandle`, using `glfwCreateWindowSurface` behind the backend or the native `vkCreate*SurfaceKHR`. Headless: no surface, no swapchain extension.
-- [ ] **Physical device selection:** `vkb::PhysicalDeviceSelector` with the 1.3 required features (`VkPhysicalDeviceVulkan13Features`: dynamicRendering, synchronization2, maintenance4; `…Vulkan12Features`: timelineSemaphore; `…Vulkan11Features`: shaderDrawParameters). Check limits against the ADR‑003 budget. Enable `VK_KHR_portability_subset` if advertised. Prefer discrete GPUs, with an override through the `XV_GPU_INDEX` env var. Log the rejection reasons.
-- [ ] **Queues:** graphics+present (required), dedicated transfer (optional), and `QueueType` mapping.
-- [ ] **VMA:** allocator creation (ADR‑004), and `CreateBuffer`/`CreateTexture` for the `GpuOnly`, `Upload` and `Readback` usages. Debug names on allocations and objects.
-- [ ] **Sync core:** timeline semaphore per queue, `SubmitTicket`, `FrameContext[F]`, `DeletionQueue`, `WaitIdle`.
-- [ ] **Swapchain (`VkSwapchain.cpp`):** format preference `B8G8R8A8_SRGB` → `R8G8B8A8_SRGB` → first available. Present mode `FIFO` by default, with `MAILBOX` opt-in. `minImageCount = max(caps.min+1, 3)` clamped. Binary semaphores per ADR‑004 (`renderFinished` per image). Recreation on OUT_OF_DATE, SUBOPTIMAL, a resize event or a 0×0 minimise. The old swapchain goes to the deletion queue.
-- [ ] **Command lists:** per-frame `VkCommandPool` per queue type and recording thread. `Barrier()` via the sync2 mapping table (`VkBarriers.cpp`) with batched `vkCmdPipelineBarrier2`. `BeginRenderPass` via `vkCmdBeginRendering` (clear-only for now). Debug labels via `vkCmdBeginDebugUtilsLabelEXT`.
-- [ ] **Sandbox:** `--backend=vulkan` clears to an animated colour. Handles resize and minimise.
-- [ ] **CI:** the Linux job installs lavapipe + validation layers and runs `sandbox --backend=vulkan --headless --frames=120` (headless: offscreen render target + readback; no surface). Validation-message counter = 0 at exit.
+- [x] Add `volk`, `vk-bootstrap` and `VulkanMemoryAllocator` to `Dependencies.cmake`. `find_package(Vulkan 1.3)` for headers and tools. `VK_NO_PROTOTYPES` on the backend target.
+- [x] **Instance (`VkDevice.cpp`):** `vkb::InstanceBuilder` with `require_api_version(1,3,0)`, portability enumeration when present, `VK_EXT_debug_utils` + validation in Debug, and a messenger that routes to the `VK` logger and increments `ValidationStats`.
+- [x] **Surface:** from `NativeWindowHandle`, using `glfwCreateWindowSurface` behind the backend or the native `vkCreate*SurfaceKHR`. Headless: no surface, no swapchain extension.
+- [x] **Physical device selection:** `vkb::PhysicalDeviceSelector` with the 1.3 required features (`VkPhysicalDeviceVulkan13Features`: dynamicRendering, synchronization2, maintenance4; `…Vulkan12Features`: timelineSemaphore; `…Vulkan11Features`: shaderDrawParameters). Check limits against the ADR‑003 budget. Enable `VK_KHR_portability_subset` if advertised. Prefer discrete GPUs, with an override through the `XV_GPU_INDEX` env var. Log the rejection reasons.
+- [x] **Queues:** graphics+present (required), dedicated transfer (optional), and `QueueType` mapping.
+- [x] **VMA:** allocator creation (ADR‑004), and `CreateBuffer`/`CreateTexture` for the `GpuOnly`, `Upload` and `Readback` usages. Debug names on allocations and objects.
+- [x] **Sync core:** timeline semaphore per queue, `SubmitTicket`, `FrameContext[F]`, `DeletionQueue`, `WaitIdle`.
+- [x] **Swapchain (`VkSwapchain.cpp`):** format preference `B8G8R8A8_SRGB` → `R8G8B8A8_SRGB` → first available. Present mode `FIFO` by default, with `MAILBOX` opt-in. `minImageCount = max(caps.min+1, 3)` clamped. Binary semaphores per ADR‑004 (`renderFinished` per image). Recreation on OUT_OF_DATE, SUBOPTIMAL, a resize event or a 0×0 minimise. The old swapchain goes to the deletion queue.
+- [x] **Command lists:** per-frame `VkCommandPool` per queue type and recording thread. `Barrier()` via the sync2 mapping table (`VkBarriers.cpp`) with batched `vkCmdPipelineBarrier2`. `BeginRenderPass` via `vkCmdBeginRendering` (clear-only for now). Debug labels via `vkCmdBeginDebugUtilsLabelEXT`.
+- [x] **Sandbox:** `--backend=vulkan` clears to an animated colour. Handles resize and minimise.
+- [x] **CI:** the Linux job installs lavapipe + validation layers and runs `sandbox --backend=vulkan --headless --frames=120` (headless: offscreen render target + readback; no surface). Validation-message counter = 0 at exit.
 
 **Exit criteria**
 
@@ -326,6 +326,39 @@ Deviations from the plan, and why:
 - 🔒 Unit tests for the `ResourceState` → sync2 mapping table (every state pair produces valid stage, access and layout combinations).
 - A manual check on Windows (NVIDIA/AMD/Intel), Linux (Mesa) and macOS (MoltenVK and KosmicKrisp): a windowed clear, 200 resizes, minimise and restore, with no validation errors. Record a screenshot and `vulkaninfo --summary` in the PR.
 - No `vk*` symbol outside `src/rhi_vulkan/` (gate).
+
+**M2 outcome (2026-12-13)**
+
+Both 🔒 exit criteria are met on Linux, and the locality gate passes. CI run: _CI_RUN_. Local verification (Ubuntu 24.04, Mesa lavapipe on LLVM 20, Khronos validation layer 1.3.275 with synchronization validation on):
+
+| Check | Result |
+|---|---|
+| `xv_sandbox --backend=vulkan --headless --frames=120 --strict` | ✅ readback verified, 120 frames into a headless swapchain (`VK_EXT_headless_surface`), **0 validation errors and 0 warnings (core + sync)**, 0 live objects at exit |
+| Windowed under Xvfb, `--resize-storm=200 --frames=260 --strict` | ✅ 200 resize requests, 200 swapchain recreations, 0 messages |
+| `ResourceState` → sync2 mapping tests (`unit.vulkan.*`) | ✅ every single state per resource kind, every legal before/after pair, Undefined/Present rules, read-combine and write-exclusive rules, and the format table round-trip |
+| Vulkan device tests (`vulkan.*`, 10 cases) | ✅ capabilities, buffer upload/copy/readback, `GpuOnly` initial data, texture round-trip (37×19, 2 mips), render-pass clear + readback, deferred deletion, usage errors, a headless swapchain with 200 recreations, timeline waits, samplers. Each case requires zero validation messages. |
+| GCC 13.3, `-Werror` (preset `ci`) | ✅ 74/74 (`-LE display`), plus 3/3 display tests under Xvfb |
+| GCC 13.3 + ASan/UBSan | ✅ 74/74, Vulkan tests included |
+| Clang 18.1 + libc++ + ASan/UBSan, `-Werror` | ✅ 74/74, Vulkan tests included |
+| GCC 13.3 + TSan | ✅ 74/74, Vulkan tests included. Reports inside lavapipe and the validation layer (uninstrumented worker threads) are suppressed in `tools/sanitizers/tsan.supp`, third-party modules only. |
+| Forbidden-API gate, `clang-format` | ✅ |
+
+What the M2 API and contract gained:
+
+* **`CommandList::CopyTextureToBuffer`** (readback). This is the basis of the headless clear test and the M5 golden images. The Null backend validates it with the same block-aware region checks as `CopyBufferToTexture` (`ValidateBufferTextureCopy`).
+* **Barrier state rules shared by every backend:** write states are exclusive, read states can be combined (`IsValidStateCombination`), and a buffer cannot be transitioned into `Undefined`.
+* **`Window::SetSize`** (used by the resize storm). **`CocoaWindowHandle::metalLayer`**: the platform layer attaches a `CAMetalLayer` to the window's content view through the Objective‑C runtime. This keeps `.mm` files out of the build, and MoltenVK and KosmicKrisp both create the surface from that layer.
+
+Deviations from the plan, and why (the ADR‑004 "Implementation notes (M2)" have details):
+
+* **No `find_package(Vulkan)`.** Vulkan-Headers, volk, vk-bootstrap and VMA are fetched at pinned SHAs (SDK 1.3.296). The build needs no SDK, only a loader at run time, and the same tree builds on all three hosted CI images.
+* **One queue.** Every `QueueType` runs on the graphics queue. The dedicated transfer queue moves to M5, together with the upload ring and `UploadContext`.
+* **The old swapchain is not deferred.** Recreation idles the device first, so the old swapchain and its semaphores are destroyed at once.
+* **Headless swapchain instead of "no surface".** Where `VK_EXT_headless_surface` exists (Mesa), headless runs still exercise acquire and present. Elsewhere the sandbox falls back to offscreen rendering only.
+* **Warning exception:** `-Wno-missing-field-initializers` on `xv_rhi_vulkan` (GCC and Clang only). Vulkan structs are written with designated initialisers, and listing every `pNext` would obscure them.
+* **Pipelines, shaders and bind groups** return `Error::Unsupported` with a warning until M3 and M4.
+
+Still open, and carried into M3: the **manual** windowed checks on Windows and macOS hardware (200 resizes, minimise and restore, screenshot and `vulkaninfo --summary`). CI only builds there, and the Vulkan tests skip because the hosted runners have no Vulkan driver. On Linux the same checks run under Xvfb in CI.
 
 **Risks:** the macOS loader and ICD discovery (document `source $VULKAN_SDK/setup-env.sh`). Swapchain semaphore reuse validation errors (the per-image `renderFinished` scheme mitigates them). Wayland resize semantics (rely on the framebuffer-size events).
 

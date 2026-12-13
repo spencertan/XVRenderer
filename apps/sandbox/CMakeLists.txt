@@ -10,4 +10,13 @@ if(XV_BUILD_TESTS)
   add_test(NAME smoke.sandbox_null_headless
            COMMAND xv_sandbox --backend=null --headless --frames=10)
   set_tests_properties(smoke.sandbox_null_headless PROPERTIES LABELS "smoke" ENVIRONMENT "${XV_TEST_ENVIRONMENT}")
+
+  if(XV_RHI_ENABLE_VULKAN)
+    # Playbook M2 CI gate: 120 frames on lavapipe, zero validation messages
+    # (core + synchronization), readback verified. Skips (exit 4) without Vulkan.
+    add_test(NAME smoke.sandbox_vulkan_headless
+             COMMAND xv_sandbox --backend=vulkan --headless --frames=120 --strict)
+    set_tests_properties(smoke.sandbox_vulkan_headless PROPERTIES
+      LABELS "smoke;vulkan" SKIP_RETURN_CODE 4 ENVIRONMENT "${XV_TEST_ENVIRONMENT}")
+  endif()
 endif()

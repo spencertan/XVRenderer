@@ -126,6 +126,8 @@ public:
   void CopyBuffer( BufferHandle src, BufferHandle dst, std::span<const BufferCopyRegion> regions ) override;
   void CopyBufferToTexture( BufferHandle src, TextureHandle dst,
                             std::span<const BufferTextureCopyRegion> regions ) override;
+  void CopyTextureToBuffer( TextureHandle src, BufferHandle dst,
+                            std::span<const BufferTextureCopyRegion> regions ) override;
   void BeginDebugLabel( std::string_view name, const ClearColor &color ) override;
   void EndDebugLabel() override;
 

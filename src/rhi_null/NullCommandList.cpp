@@ -92,6 +92,9 @@ void NullCommandList::Barrier( std::span<const BufferBarrier> buffers, std::span
     if ( !Check( buffer != nullptr, cmd, "invalid or destroyed buffer" ) )
       continue;
     m_usedBuffers.push_back( barrier.buffer );
+    Check( barrier.after != ResourceState::Undefined, cmd, "cannot transition a buffer into Undefined" );
+    Check( Detail::IsValidStateCombination( barrier.before ) && Detail::IsValidStateCombination( barrier.after ), cmd,
+           "write states (Common, UnorderedAccess, CopyDst, ...) cannot be combined with other states" );
     Check( Detail::IsStateAllowed( barrier.after, buffer->desc.usage ), cmd,
            std::format( "buffer '{}' cannot enter state {} with its usage flags", buffer->name,
                         Detail::ToString( barrier.after ) ) );
@@ -110,6 +113,8 @@ void NullCommandList::Barrier( std::span<const BufferBarrier> buffers, std::span
       continue;
     m_usedTextures.push_back( barrier.texture );
     Check( barrier.after != ResourceState::Undefined, cmd, "cannot transition a texture into Undefined" );
+    Check( Detail::IsValidStateCombination( barrier.before ) && Detail::IsValidStateCombination( barrier.after ), cmd,
+           "write states (RenderTarget, DepthWrite, CopyDst, Present, ...) cannot be combined with other states" );
     Check( Detail::IsStateAllowed( barrier.after, texture->desc.usage ), cmd,
            std::format( "texture '{}' cannot enter state {} with its usage flags", texture->name,
                         Detail::ToString( barrier.after ) ) );
@@ -524,15 +529,44 @@ void NullCommandList::CopyBufferToTexture( BufferHandle srcHandle, TextureHandle
            std::format( "'{}' lacks CopyDst usage", dst->name ) );
     Check( CurrentState( dstHandle, dst->state ) == ResourceState::CopyDst, cmd,
            std::format( "'{}' must be in CopyDst state", dst->name ) );
+    Check( !regions.empty(), cmd, "no copy regions" );
     for ( const BufferTextureCopyRegion &region : regions )
     {
-      Check( region.mipLevel < dst->desc.mipLevels &&
-                 region.baseArrayLayer + region.layerCount <= dst->desc.arrayLayers,
-             cmd, "copy region mip/layer out of range" );
-      Check( region.bufferOffset < src->desc.size, cmd, "buffer offset out of range" );
+      if ( auto valid = Detail::ValidateBufferTextureCopy( src->desc, dst->desc, region ); !valid )
+        Check( false, cmd, std::format( "'{}': {}", dst->name, valid.error() ) );
     }
   }
   m_commands.emplace_back( Cmd::CopyBufferToTexture{ srcHandle, dstHandle, { regions.begin(), regions.end() } } );
+}
+
+void NullCommandList::CopyTextureToBuffer( TextureHandle srcHandle, BufferHandle dstHandle,
+                                           std::span<const BufferTextureCopyRegion> regions )
+{
+  constexpr std::string_view cmd = "CopyTextureToBuffer";
+  if ( !CheckRecording( cmd ) )
+    return;
+  std::scoped_lock lock( m_device.Mutex() );
+  Check( !m_inPass, cmd, "copies are not allowed inside a render pass" );
+  const NullTexture *src = m_device.FindTexture( srcHandle );
+  const NullBuffer *dst = m_device.FindBuffer( dstHandle );
+  if ( Check( src != nullptr && dst != nullptr, cmd, "invalid or destroyed resource" ) )
+  {
+    m_usedTextures.push_back( srcHandle );
+    m_usedBuffers.push_back( dstHandle );
+    Check( HasAny( src->desc.usage, TextureUsage::CopySrc ), cmd,
+           std::format( "'{}' lacks CopySrc usage", src->name ) );
+    Check( HasAny( dst->desc.usage, BufferUsage::CopyDst ), cmd, std::format( "'{}' lacks CopyDst usage", dst->name ) );
+    Check( src->desc.sampleCount == 1, cmd, std::format( "'{}' is multisampled; resolve it first", src->name ) );
+    Check( CurrentState( srcHandle, src->state ) == ResourceState::CopySrc, cmd,
+           std::format( "'{}' must be in CopySrc state", src->name ) );
+    Check( !regions.empty(), cmd, "no copy regions" );
+    for ( const BufferTextureCopyRegion &region : regions )
+    {
+      if ( auto valid = Detail::ValidateBufferTextureCopy( dst->desc, src->desc, region ); !valid )
+        Check( false, cmd, std::format( "'{}': {}", src->name, valid.error() ) );
+    }
+  }
+  m_commands.emplace_back( Cmd::CopyTextureToBuffer{ srcHandle, dstHandle, { regions.begin(), regions.end() } } );
 }
 
 // ---------------------------------------------------------------------------

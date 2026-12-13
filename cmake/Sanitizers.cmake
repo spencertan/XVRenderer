@@ -6,6 +6,9 @@ set(XV_TEST_ENVIRONMENT "")
 if("address" IN_LIST XV_SANITIZE AND NOT MSVC)
   set(XV_TEST_ENVIRONMENT
     "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/sanitizers/lsan.supp:print_suppressions=0")
+elseif("thread" IN_LIST XV_SANITIZE)
+  set(XV_TEST_ENVIRONMENT
+    "TSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/sanitizers/tsan.supp:print_suppressions=0")
 endif()
 
 if(NOT XV_SANITIZE)

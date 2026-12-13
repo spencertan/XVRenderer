@@ -124,6 +124,11 @@ public:
   virtual void CopyBuffer( BufferHandle src, BufferHandle dst, std::span<const BufferCopyRegion> regions ) = 0;
   virtual void CopyBufferToTexture( BufferHandle src, TextureHandle dst,
                                     std::span<const BufferTextureCopyRegion> regions ) = 0;
+  // Texture readback (e.g. into a Readback buffer). `src` must be in CopySrc.
+  // Copies into host-visible buffers are visible through MapBuffer once the
+  // submission's ticket is complete (no barrier to a "host" state is needed).
+  virtual void CopyTextureToBuffer( TextureHandle src, BufferHandle dst,
+                                    std::span<const BufferTextureCopyRegion> regions ) = 0;
 
   // Debug markers (RenderDoc / Nsight / Xcode)
   virtual void BeginDebugLabel( std::string_view name, const ClearColor &color = { 1.0f, 1.0f, 1.0f, 1.0f } ) = 0;

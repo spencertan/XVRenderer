@@ -31,7 +31,8 @@ struct WaylandWindowHandle
 
 struct CocoaWindowHandle
 {
-  void *nsWindow = nullptr; // NSWindow*
+  void *nsWindow = nullptr;   // NSWindow*
+  void *metalLayer = nullptr; // CAMetalLayer* backing the content view (for Vulkan via MoltenVK/KosmicKrisp, and Metal)
 };
 
 using NativeWindowHandle = std::variant<Win32WindowHandle, XlibWindowHandle, WaylandWindowHandle, CocoaWindowHandle>;

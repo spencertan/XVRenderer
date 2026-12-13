@@ -84,6 +84,12 @@ struct CopyBufferToTexture
   TextureHandle dst;
   std::vector<BufferTextureCopyRegion> regions;
 };
+struct CopyTextureToBuffer
+{
+  TextureHandle src;
+  BufferHandle dst;
+  std::vector<BufferTextureCopyRegion> regions;
+};
 struct BeginDebugLabel
 {
   std::string name;
@@ -93,9 +99,10 @@ struct EndDebugLabel
 };
 } // namespace Cmd
 
-using Command = std::variant<Cmd::Barrier, Cmd::BeginRenderPass, Cmd::EndRenderPass, Cmd::SetPipeline,
-                             Cmd::SetBindGroup, Cmd::PushConstants, Cmd::SetViewport, Cmd::SetScissor,
-                             Cmd::SetVertexBuffers, Cmd::SetIndexBuffer, Cmd::Draw, Cmd::DrawIndexed, Cmd::Dispatch,
-                             Cmd::CopyBuffer, Cmd::CopyBufferToTexture, Cmd::BeginDebugLabel, Cmd::EndDebugLabel>;
+using Command =
+    std::variant<Cmd::Barrier, Cmd::BeginRenderPass, Cmd::EndRenderPass, Cmd::SetPipeline, Cmd::SetBindGroup,
+                 Cmd::PushConstants, Cmd::SetViewport, Cmd::SetScissor, Cmd::SetVertexBuffers, Cmd::SetIndexBuffer,
+                 Cmd::Draw, Cmd::DrawIndexed, Cmd::Dispatch, Cmd::CopyBuffer, Cmd::CopyBufferToTexture,
+                 Cmd::CopyTextureToBuffer, Cmd::BeginDebugLabel, Cmd::EndDebugLabel>;
 
 } // namespace XV::RHI::Null

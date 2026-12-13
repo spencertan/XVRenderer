@@ -335,6 +335,56 @@ bool IsStateAllowed( ResourceState state, TextureUsage usage ) noexcept
   return true;
 }
 
+u64 BufferTextureCopySpan( Format format, const BufferTextureCopyRegion &region ) noexcept
+{
+  const FormatInfo info = GetFormatInfo( format );
+  const u64 rowTexels = region.bufferRowLength != 0 ? region.bufferRowLength : region.extent.width;
+  const u64 blocksPerRow = ( rowTexels + info.blockWidth - 1 ) / info.blockWidth;
+  const u64 rows = ( static_cast<u64>( region.extent.height ) + info.blockHeight - 1 ) / info.blockHeight;
+  const u64 slices = static_cast<u64>( region.extent.depth ) * region.layerCount;
+  return blocksPerRow * info.bytesPerBlock * rows * slices;
+}
+
+ValidationResult ValidateBufferTextureCopy( const BufferDesc &buffer, const TextureDesc &texture,
+                                            const BufferTextureCopyRegion &region )
+{
+  if ( region.mipLevel >= texture.mipLevels || region.layerCount == 0 ||
+       region.baseArrayLayer + region.layerCount > texture.arrayLayers )
+    return std::unexpected( std::string( "copy region mip/layer out of range" ) );
+  const u32 mipWidth = std::max( 1u, texture.extent.width >> region.mipLevel );
+  const u32 mipHeight = std::max( 1u, texture.extent.height >> region.mipLevel );
+  const u32 mipDepth = std::max( 1u, texture.extent.depth >> region.mipLevel );
+  if ( region.extent.width == 0 || region.extent.height == 0 || region.extent.depth == 0 ||
+       region.extent.width > mipWidth || region.extent.height > mipHeight || region.extent.depth > mipDepth )
+    return std::unexpected( std::format( "copy extent {}x{}x{} exceeds mip {} ({}x{}x{})", region.extent.width,
+                                         region.extent.height, region.extent.depth, region.mipLevel, mipWidth,
+                                         mipHeight, mipDepth ) );
+  if ( region.bufferRowLength != 0 && region.bufferRowLength < region.extent.width )
+    return std::unexpected( std::string( "bufferRowLength is smaller than the copy width" ) );
+  const FormatInfo info = GetFormatInfo( texture.format );
+  if ( info.hasDepth && info.hasStencil )
+    return std::unexpected( std::string( "buffer copies of combined depth/stencil formats are not portable" ) );
+  if ( region.bufferOffset % info.bytesPerBlock != 0 )
+    return std::unexpected(
+        std::format( "bufferOffset must be a multiple of the texel block size ({})", info.bytesPerBlock ) );
+  const u64 span = BufferTextureCopySpan( texture.format, region );
+  if ( region.bufferOffset > buffer.size || span > buffer.size - region.bufferOffset )
+    return std::unexpected( std::format( "copy needs {} bytes at offset {} but the buffer holds {}", span,
+                                         region.bufferOffset, buffer.size ) );
+  return {};
+}
+
+bool IsValidStateCombination( ResourceState state ) noexcept
+{
+  constexpr ResourceState writeStates = ResourceState::Common | ResourceState::UnorderedAccess |
+                                        ResourceState::RenderTarget | ResourceState::DepthWrite |
+                                        ResourceState::CopyDst | ResourceState::ResolveDst | ResourceState::Present;
+  if ( !HasAny( state, writeStates ) )
+    return true;
+  const auto bits = std::to_underlying( state );
+  return ( bits & ( bits - 1 ) ) == 0; // exactly one bit set
+}
+
 std::string ToString( ResourceState state )
 {
   if ( state == ResourceState::Undefined )

@@ -57,6 +57,9 @@ public:
   Window &operator=( const Window & ) = delete;
 
   void SetTitle( std::string_view title );
+  // Requests a new client-area size in screen coordinates (windowed mode).
+  // Takes effect asynchronously; a FramebufferResized event follows.
+  void SetSize( WindowExtent size );
   void Show();
   void Hide();
   void RequestClose();
