@@ -276,7 +276,7 @@ gantt
 
 **M1 outcome (2026-12-13)**
 
-Exit criteria verified locally on Linux. The Windows (MSVC) and macOS (Apple Clang) jobs are defined in `.github/workflows/ci.yml` but have not run yet, so the 🔒 "all §3.1 jobs green" criterion is pending their first run.
+All 🔒 exit criteria are met. GitHub Actions run [49064800561](https://github.com/spencertan/XVRenderer/actions/runs/49064800561) (commit `4833bf1`) is green on all 7 jobs: lint, linux-gcc, linux-gcc-asan, linux-clang-libcxx-asan, linux-tsan, windows-msvc (`/W4 /WX`, Debug + Release) and macos-appleclang (macos-15, ASan + UBSan). Local verification:
 
 | Check | Result |
 |---|---|
