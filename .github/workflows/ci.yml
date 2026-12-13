@@ -91,12 +91,18 @@ jobs:
         run: ctest --preset ${{ matrix.preset }} -LE display
       - name: Test (display, Xvfb)
         run: xvfb-run -a ctest --preset ${{ matrix.preset }} -L display
+      # The two steps below run outside ctest, so they set the same
+      # third-party-only LeakSanitizer suppressions ctest applies.
       - name: Vulkan gate (playbook M2, lavapipe, must not skip)
+        env:
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/sanitizers/lsan.supp:print_suppressions=0
         # ctest treats "no Vulkan driver" as a skip; this step does not.
         # 120 headless frames, readback verified, zero validation messages
         # (core + synchronization validation).
         run: build/${{ matrix.preset }}/apps/sandbox/xv_sandbox --backend=vulkan --headless --frames=120 --strict
       - name: Vulkan windowed resize storm (Xvfb)
+        env:
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/sanitizers/lsan.supp:print_suppressions=0
         run: xvfb-run -a build/${{ matrix.preset }}/apps/sandbox/xv_sandbox --backend=vulkan --frames=260 --resize-storm=200 --strict
 
   linux-tsan:
