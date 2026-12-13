@@ -329,7 +329,7 @@ Deviations from the plan, and why:
 
 **M2 outcome (2026-12-13)**
 
-Both 🔒 exit criteria are met on Linux, and the locality gate passes. CI run: _CI_RUN_. Local verification (Ubuntu 24.04, Mesa lavapipe on LLVM 20, Khronos validation layer 1.3.275 with synchronization validation on):
+Both 🔒 exit criteria are met on Linux, and the locality gate passes. GitHub Actions run [49071246468](https://github.com/spencertan/XVRenderer/actions/runs/49071246468) (commit `9fb4d25`) is green on all 7 jobs. Every Linux job installs lavapipe and the validation layers, runs the `vulkan` tests, and then runs two steps that must not skip: the 120-frame headless gate and a 200-resize windowed storm under Xvfb. Windows (MSVC `/W4 /WX`) and macOS (Apple Clang + ASan) build the backend. Their Vulkan tests skip because the hosted runners have no Vulkan driver. Local verification (Ubuntu 24.04, Mesa lavapipe on LLVM 20, Khronos validation layer 1.3.275 with synchronization validation on):
 
 | Check | Result |
 |---|---|
@@ -356,6 +356,7 @@ Deviations from the plan, and why (the ADR‑004 "Implementation notes (M2)" hav
 * **The old swapchain is not deferred.** Recreation idles the device first, so the old swapchain and its semaphores are destroyed at once.
 * **Headless swapchain instead of "no surface".** Where `VK_EXT_headless_surface` exists (Mesa), headless runs still exercise acquire and present. Elsewhere the sandbox falls back to offscreen rendering only.
 * **Warning exception:** `-Wno-missing-field-initializers` on `xv_rhi_vulkan` (GCC and Clang only). Vulkan structs are written with designated initialisers, and listing every `pNext` would obscure them.
+* **Fixes found only in CI:** `<windows.h>` has to come before `vulkan_win32.h`. `XV_GPU_INDEX` is read through `_dupenv_s` on MSVC (C4996). The surface visitor no longer has an unreachable trailing return (C4702). On the hosted runners the loader leaks 128 bytes while probing an ICD in `vkCreateInstance`. The existing `leak:libvulkan.so` suppression covers it, and is now also passed to the sandbox steps that run outside ctest.
 * **Pipelines, shaders and bind groups** return `Error::Unsupported` with a warning until M3 and M4.
 
 Still open, and carried into M3: the **manual** windowed checks on Windows and macOS hardware (200 resizes, minimise and restore, screenshot and `vulkaninfo --summary`). CI only builds there, and the Vulkan tests skip because the hosted runners have no Vulkan driver. On Linux the same checks run under Xvfb in CI.
