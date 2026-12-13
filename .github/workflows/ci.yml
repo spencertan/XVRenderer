@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CTEST_OUTPUT_ON_FAILURE: "1"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Gates: clean break (no OpenGL), Vulkan locality, no binaries, formatting
+  # ---------------------------------------------------------------------------
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Forbidden API / binaries gate (ADR-001, ADR-002)
+        run: tools/ci/forbidden_api.sh
+      - name: clang-format
+        run: |
+          git ls-files -- '*.hpp' '*.cpp' ':!:Dep/**' | xargs clang-format-18 --dry-run -Werror
+
+  # ---------------------------------------------------------------------------
+  # Linux: GCC and Clang/libc++ (ASan + UBSan), display tests under Xvfb
+  # ---------------------------------------------------------------------------
+  linux:
+    name: linux-${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc
+            cc: gcc-13
+            cxx: g++-13
+            preset: ci
+            cxxflags: ""
+          - name: gcc-asan
+            cc: gcc-13
+            cxx: g++-13
+            preset: ci-asan
+            cxxflags: ""
+          # libstdc++ 13 hides <expected> from Clang < 19, so Clang builds use
+          # libc++ (which is also closest to Apple's standard library).
+          - name: clang-libcxx-asan
+            cc: clang-18
+            cxx: clang++-18
+            preset: ci-asan
+            cxxflags: "-stdlib=libc++"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build xvfb \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols \
+            libc++-18-dev libc++abi-18-dev libclang-rt-18-dev
+      - name: Sanitizer ASLR workaround
+        # Ubuntu 24.04 runners use 32 bits of mmap entropy, which breaks
+        # ASan/TSan runtimes shipped with GCC 13 / LLVM 18.
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          CXXFLAGS: ${{ matrix.cxxflags }}
+          LDFLAGS: ${{ matrix.cxxflags }}
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test (headless)
+        run: ctest --preset ${{ matrix.preset }} -LE display
+      - name: Test (display, Xvfb)
+        run: xvfb-run -a ctest --preset ${{ matrix.preset }} -L display
+
+  linux-tsan:
+    runs-on: ubuntu-24.04
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Sanitizer ASLR workaround
+        # Ubuntu 24.04 runners use 32 bits of mmap entropy, which breaks
+        # ASan/TSan runtimes shipped with GCC 13 / LLVM 18.
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Configure
+        env: { CC: gcc-13, CXX: g++-13 }
+        run: cmake --preset tsan -DXV_WARNINGS_AS_ERRORS=ON
+      - run: cmake --build --preset tsan
+      - run: ctest --preset tsan
+
+  # ---------------------------------------------------------------------------
+  # Windows: MSVC (Visual Studio generator, Debug + Release)
+  # ---------------------------------------------------------------------------
+  windows-msvc:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Configure
+        run: cmake --preset ci-msvc
+      - name: Build (Debug)
+        run: cmake --build --preset ci-msvc-debug
+      - name: Test (Debug)
+        run: ctest --preset ci-msvc-debug
+      - name: Build (Release)
+        run: cmake --build --preset ci-msvc-release
+      - name: Test (Release)
+        run: ctest --preset ci-msvc-release
+
+  # ---------------------------------------------------------------------------
+  # macOS: Apple Clang (Xcode 16), Apple Silicon, ASan + UBSan
+  # ---------------------------------------------------------------------------
+  macos-appleclang:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install Ninja
+        run: brew install ninja
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          clang++ --version
+      - name: Configure
+        run: cmake --preset ci-asan
+      - name: Build
+        run: cmake --build --preset ci-asan
+      - name: Test
+        run: ctest --preset ci-asan

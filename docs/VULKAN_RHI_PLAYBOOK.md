@@ -216,8 +216,8 @@ flowchart LR
 |---|---|---|---|---|
 | `lint` | ubuntu-24.04 | — | — | clang-format check, forbidden-API gate, `vk*` locality grep, header isolation |
 | `linux-gcc` | ubuntu-24.04 | GCC 13/14 | Debug + Release | build, unit tests |
-| `linux-clang-asan` | ubuntu-24.04 | Clang 18 | Debug, ASan + UBSan | build, unit tests, **render tests (lavapipe + validation)** from M3 |
-| `linux-clang-tsan` | ubuntu-24.04 | Clang 18 | Debug, TSan | unit tests (nightly) |
+| `linux-clang-libcxx-asan` | ubuntu-24.04 | Clang 18 + libc++ | Debug, ASan + UBSan | build, unit tests, **render tests (lavapipe + validation)** from M3 |
+| `linux-tsan` | ubuntu-24.04 | GCC 13 | Debug, TSan (no platform layer) | unit tests (push builds, not PRs) |
 | `windows-msvc` | windows-2022 | MSVC 19.4x | Debug + Release (+ `/fsanitize=address` Debug) | build, unit tests, Vulkan smoke test (best effort) |
 | `windows-clang-cl` | windows-2022 | clang-cl | Release | build only |
 | `macos-appleclang` | macos-14/15 (arm64) | Apple Clang 16 | Debug (ASan + UBSan) + Release | build, unit tests, Vulkan smoke test on MoltenVK / KosmicKrisp (Tier 2, from M3) |
@@ -250,21 +250,21 @@ gantt
 
 **Tasks**
 
-- [ ] **T0 – XVUtilities portability** (upstream repo): platform macros instead of `#error`, `XV_FORCEINLINE`, POSIX VM shim for `PinnedVector`, `Typename.h` Clang branch, include-path fixes, `CMakeLists.txt` with `XV::Utilities`. Then bump the submodule. *Fallback:* vendor a patched copy (ADR‑002).
-- [ ] **T1 – CMake skeleton:** top-level `CMakeLists.txt`, `CMakePresets.json`, `cmake/CompilerWarnings.cmake`, `cmake/Sanitizers.cmake`, `cmake/Dependencies.cmake` (FetchContent with pinned SHAs: GLFW 3.4, GLM 1.0.x, spdlog, Catch2 v3). CI workflow with the full matrix (§3.1) building a trivial `xv_core` + one test.
-- [ ] **T2 – Delete** `premake5.lua`, `Dep/glfw-3.3.7/` and `Dep/glm/`. Add `glm::glm` with `GLM_FORCE_DEPTH_ZERO_TO_ONE`, `GLM_FORCE_RADIANS` and `GLM_FORCE_SILENT_WARNINGS` on an `xv_math` INTERFACE target.
-- [ ] **T3 – Platform layer:** delete `Include/XVRenderer/{Renderer.h,Window.h}` and `Source/XVRenderer/Window.cpp`. Create `XV::Platform::Window`:
+- [ ] **T0 (deferred, see M1 outcome) – XVUtilities portability** (upstream repo): platform macros instead of `#error`, `XV_FORCEINLINE`, POSIX VM shim for `PinnedVector`, `Typename.h` Clang branch, include-path fixes, `CMakeLists.txt` with `XV::Utilities`. Then bump the submodule. *Fallback:* vendor a patched copy (ADR‑002).
+- [x] **T1 – CMake skeleton:** top-level `CMakeLists.txt`, `CMakePresets.json`, `cmake/CompilerWarnings.cmake`, `cmake/Sanitizers.cmake`, `cmake/Dependencies.cmake` (FetchContent with pinned SHAs: GLFW 3.4, GLM 1.0.x, spdlog, Catch2 v3). CI workflow with the full matrix (§3.1) building a trivial `xv_core` + one test.
+- [x] **T2 – Delete** `premake5.lua`, `Dep/glfw-3.3.7/` and `Dep/glm/`. Add `glm::glm` with `GLM_FORCE_DEPTH_ZERO_TO_ONE`, `GLM_FORCE_RADIANS` and `GLM_FORCE_SILENT_WARNINGS` on an `xv_math` INTERFACE target.
+- [x] **T3 – Platform layer:** delete `Include/XVRenderer/{Renderer.h,Window.h}` and `Source/XVRenderer/Window.cpp`. Create `XV::Platform::Window`:
   - PIMPL. No GLFW or Vulkan in the header. Movable, non-copyable.
   - Fix D1 (init guard → a `GlfwContext` refcount with `glfwInit` on the first window), D3 (sane `WindowConfig` defaults: 1280×720, Windowed, visible, resizable), D4 (true borderless: monitor = null, undecorated, sized to the video mode), D7 (`GetFramebufferExtent()` from `glfwGetFramebufferSize`).
   - `GetNativeHandle() → NativeWindowHandle = std::variant<Win32{hwnd,hinstance}, X11{display,window}, Wayland{display,surface}, Cocoa{nsWindow}>`.
   - Events: `std::vector<Event> PollEvents()` with `Event = std::variant<Resize, Close, Key, MouseButton, MouseMove, Scroll, Focus, Drop, ContentScale>`. Engine key codes, not GLFW ones.
   - A `GetRequiredVulkanInstanceExtensions()` helper lives in `src/rhi_vulkan` (it calls `glfwGetRequiredInstanceExtensions`), *not* in the platform header.
-- [ ] **T4 – `xv_rhi` public API:** `Handle.hpp`, `Types.hpp` (formats, `ResourceState`, `ShaderStage`, `MemoryUsage`, usage flags as `enum class` + bitmask operators), `Desc.hpp` (Buffer, Texture, Sampler, Shader, GraphicsPipeline, ComputePipeline, BindGroupLayout, BindGroup, Swapchain, RenderPass), `Device.hpp`, `CommandList.hpp`, `Capabilities.hpp`, `Error.hpp`, `Unique.hpp`. Shapes as in research §2.
-- [ ] **T4b – `ResourcePool<T>`** (generational slot map) in `src/rhi/`, shared by all backends.
-- [ ] **T4c – `xv_rhi_null`:** full `Device`/`CommandList` implementation with CPU buffer storage, a `CommandLog`, usage-rule validation, timeline counter and deletion queue (ADR‑002 "Null RHI backend").
-- [ ] **T5 – CI gates:** `tools/ci/forbidden_api.sh`, header-isolation target (one TU per public header), `vk*` locality grep.
-- [ ] **T6 – README rewrite:** prerequisites, `cmake --preset …`, backend list, doc links.
-- [ ] **Tests (unit):** handle generation and staleness; `Unique<H>` move and destroy; deletion-queue FIFO and retire ordering; render-pass rule violations return `InvalidUsage`; barriers inside a pass are rejected; push constants > 128 B are rejected; bind-group-count > 4 is rejected; `WindowConfig` defaults.
+- [x] **T4 – `xv_rhi` public API:** `Handle.hpp`, `Types.hpp` (formats, `ResourceState`, `ShaderStage`, `MemoryUsage`, usage flags as `enum class` + bitmask operators), `Desc.hpp` (Buffer, Texture, Sampler, Shader, GraphicsPipeline, ComputePipeline, BindGroupLayout, BindGroup, Swapchain, RenderPass), `Device.hpp`, `CommandList.hpp`, `Capabilities.hpp`, `Error.hpp`, `Unique.hpp`. Shapes as in research §2.
+- [x] **T4b – `ResourcePool<T>`** (generational slot map) in `src/rhi/`, shared by all backends.
+- [x] **T4c – `xv_rhi_null`:** full `Device`/`CommandList` implementation with CPU buffer storage, a `CommandLog`, usage-rule validation, timeline counter and deletion queue (ADR‑002 "Null RHI backend").
+- [x] **T5 – CI gates:** `tools/ci/forbidden_api.sh`, header-isolation target (one TU per public header), `vk*` locality grep.
+- [x] **T6 – README rewrite:** prerequisites, `cmake --preset …`, backend list, doc links.
+- [x] **Tests (unit):** handle generation and staleness; `Unique<H>` move and destroy; deletion-queue FIFO and retire ordering; render-pass rule violations return `InvalidUsage`; barriers inside a pass are rejected; push constants > 128 B are rejected; bind-group-count > 4 is rejected; `WindowConfig` defaults.
 
 **Exit criteria**
 
@@ -273,6 +273,30 @@ gantt
 - 🔒 The forbidden-API and header-isolation gates pass.
 - 🔒 ≥ 30 Null-backend unit tests pass under ASan + UBSan.
 - `apps/sandbox --backend=null --frames=10` runs headless and exits 0.
+
+**M1 outcome (2026-12-13)**
+
+Exit criteria verified locally on Linux. The Windows (MSVC) and macOS (Apple Clang) jobs are defined in `.github/workflows/ci.yml` but have not run yet, so the 🔒 "all §3.1 jobs green" criterion is pending their first run.
+
+| Check | Result |
+|---|---|
+| GCC 13.3, `-Werror` (preset `ci`) | ✅ 55 unit tests + 1 smoke test pass. 1 display test skips with no display. |
+| GCC 13.3 + ASan/UBSan (preset `ci-asan`) | ✅ all pass |
+| Clang 18.1 + libc++ + ASan/UBSan, `-Werror` | ✅ all pass |
+| GCC 13.3 + TSan (preset `tsan`, no platform layer) | ✅ all pass |
+| Display tests under Xvfb (window creation, native handle, move) | ✅ 3/3. Sandbox windowed run: 30 frames, 0 validation errors, 0 leaks. |
+| Forbidden-API gate | ✅ passes on the tree. A deliberately added `#include <GL/gl.h>` / `glClear` was rejected. |
+| Header isolation (every `include/xv/**/*.hpp` alone, `xv_core` only) | ✅ |
+| `clang-format` (new `.clang-format`, matches the original XV style) | ✅ |
+
+Deviations from the plan, and why:
+
+* **T0 deferred.** The XVUtilities fixes belong in its own repository, which was out of scope for this change. XVRenderer now consumes **only `XVUtilities/Types.h`**, which is portable. `Core.h`, `PinnedVector.h`, `Typename.h` and `Log.h` are no longer included anywhere, so the Windows-only code does not block Linux or macOS. T0 is still required before engine code adopts those headers.
+* **spdlog not wired yet.** `XVUtilities/Log.h` uses relative include paths (audit §3.1). Until T0 lands, RHI diagnostics go through `DeviceDesc::messageCallback`, with stderr as the default.
+* **Clang + libstdc++.** libstdc++ 13 only exposes `std::expected` when `__cpp_concepts >= 202002L`, and Clang reports that value only from version 19. Clang 17/18 builds therefore use **libc++** (CI job `linux-clang-libcxx-asan`). This also gives coverage close to Apple's standard library.
+* **Swapchain images** are owned by their swapchain and excluded from `DeviceStats::liveTextures`. Destroying one directly is a validation error.
+* **Per-pass graphics state.** `BeginRenderPass` resets the pipeline, bind groups and vertex/index buffers, and sets viewport and scissor to the render area. This is Metal's encoder model, written into the RHI contract (`CommandList.hpp`) and enforced by the Null backend.
+* **Upstream GLFW leak.** A libX11 allocation on GLFW's no-display path is suppressed in `tools/sanitizers/lsan.supp`. That file suppresses third-party frames only.
 
 **Risks:** a T0 upstream delay (vendor fallback). GLFW on headless CI (`xvfb-run`; window tests are labelled `display`).
 

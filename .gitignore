@@ -1,3 +1,8 @@
 compile_commands.json
 .ccls-cache
 build
+
+# CMake
+build/
+CMakeUserPresets.json
+.cache/

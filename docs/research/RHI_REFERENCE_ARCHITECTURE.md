@@ -252,7 +252,7 @@ Metal binds through **argument buffers**. MoltenVK maps each Vulkan descriptor s
 | Compiler | Minimum | C++23 flag (CMake `CXX_STANDARD 23`, `CXX_EXTENSIONS OFF`) | Notes |
 |---|---|---|---|
 | GCC | **13** | `-std=c++23` | `std::expected` ✅, `std::to_underlying` ✅, `std::print` needs GCC 14 |
-| Clang (libstdc++ or libc++) | **17** | `-std=c++23` | Older Clang only accepts `-std=c++2b`. CMake handles this. |
+| Clang (libstdc++ or libc++) | **17** | `-std=c++23` | Older Clang only accepts `-std=c++2b`. CMake handles this. **With libstdc++ ≤ 14, `std::expected` needs Clang ≥ 19** (libstdc++ checks `__cpp_concepts >= 202002L`). Clang 17/18 must use libc++. |
 | Apple Clang | **Xcode 16 (Apple Clang 16)** | `-std=c++23` / `-std=c++2b` (CMake picks) | libc++: `std::expected` ✅. Avoid `std::print`, `std::move_only_function`, `std::generator`, and C++20 modules. |
 | MSVC | **VS 2022 17.10 (19.40)** | `/std:c++latest` (CMake's mapping), or `/std:c++23preview` on 17.13+ | Always add `/permissive- /Zc:__cplusplus /Zc:preprocessor /utf-8 /EHsc` |
 

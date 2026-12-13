@@ -1,0 +1,35 @@
+# Matches the original XV code style (Window.cpp, XVUtilities): Allman braces,
+# 2-space indent, spaces inside parentheses, '&'/'*' bound to the name.
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++20
+ColumnLimit: 120
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+BreakBeforeBraces: Allman
+SpacesInParens: Custom
+SpacesInParensOptions:
+  InConditionalStatements: true
+  Other: true
+PointerAlignment: Right
+ReferenceAlignment: Right
+AccessModifierOffset: -2
+AllowShortFunctionsOnASingleLine: InlineOnly
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortLambdasOnASingleLine: All
+AlwaysBreakTemplateDeclarations: Yes
+AlignConsecutiveMacros: true
+AlignTrailingComments: true
+BreakConstructorInitializers: BeforeColon
+ConstructorInitializerIndentWidth: 2
+Cpp11BracedListStyle: false
+FixNamespaceComments: true
+IncludeBlocks: Preserve
+IndentCaseLabels: false
+IndentPPDirectives: AfterHash
+NamespaceIndentation: None
+SortIncludes: CaseSensitive
+SpaceBeforeParens: ControlStatements

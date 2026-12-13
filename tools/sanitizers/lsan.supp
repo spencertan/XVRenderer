@@ -1,0 +1,10 @@
+# LeakSanitizer suppressions for third-party / system code only.
+# Never suppress first-party symbols (XV::*): fix the leak instead.
+
+# libX11 leaks on the failed XOpenDisplay path GLFW takes when no X server is
+# available (headless CI before falling back / skipping display tests).
+leak:_glfwConnectX11
+# Vulkan loader / Mesa ICDs (M2+): driver-internal allocations at teardown.
+leak:libvulkan.so
+leak:libvulkan_lvp.so
+leak:libLLVM

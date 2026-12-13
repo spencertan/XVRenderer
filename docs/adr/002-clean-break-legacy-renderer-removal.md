@@ -87,5 +87,7 @@ After T6, the repository contains **no legacy code paths**. Every remaining line
 
 ## More Information
 
+* **Implementation status (M1, 2026-12-13):** T1–T6 are done. T0 is deferred: XVRenderer depends only on the portable `XVUtilities/Types.h` until the upstream fixes land, so the vendoring fallback was not needed. See playbook §4.1 "M1 outcome".
+
 * Playbook M1 contains the task-level checklist for T0–T6.
 * Optional, owner approval required: rewrite git history to purge the `Dep/glfw-3.3.7/*.lib|*.dll` blobs (about 2.5 MB). This is **not** part of this ADR.
