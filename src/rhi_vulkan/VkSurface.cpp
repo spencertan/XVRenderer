@@ -84,6 +84,8 @@ std::expected<VkSurfaceKHR, Error> VulkanDevice::CreateSurface( const SwapchainD
                                                     .hwnd = static_cast<HWND>( handle.hwnd ) };
             return create( m_instance, &info, nullptr, &surface );
           }
+          else
+            return VK_ERROR_EXTENSION_NOT_PRESENT; // window type of another platform
 #elif defined( __APPLE__ )
           if constexpr ( std::is_same_v<T, Platform::CocoaWindowHandle> )
           {
@@ -94,6 +96,8 @@ std::expected<VkSurfaceKHR, Error> VulkanDevice::CreateSurface( const SwapchainD
                                                     .pLayer = static_cast<const CAMetalLayer *>( handle.metalLayer ) };
             return create( m_instance, &info, nullptr, &surface );
           }
+          else
+            return VK_ERROR_EXTENSION_NOT_PRESENT; // window type of another platform
 #else
           if constexpr ( std::is_same_v<T, Platform::XlibWindowHandle> )
           {
@@ -116,8 +120,11 @@ std::expected<VkSurfaceKHR, Error> VulkanDevice::CreateSurface( const SwapchainD
                                                       .surface = static_cast<wl_surface *>( handle.surface ) };
             return create( m_instance, &info, nullptr, &surface );
           }
+          else
+            return VK_ERROR_EXTENSION_NOT_PRESENT; // window type of another platform
 #endif
-          return VK_ERROR_EXTENSION_NOT_PRESENT; // window type of another platform
+          // One branch per instantiation returns; a trailing return here would
+          // be unreachable code (MSVC C4702 under /WX).
         },
         *desc.window );
   }
